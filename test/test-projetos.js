@@ -192,6 +192,28 @@ async function run() {
       appSource.includes("el('remote-context-import').textContent") &&
       appSource.includes("el('remote-context-app').textContent"),
     true);
+  check('Issue 39: Abrir vira ação primária e Detalhes só expandir',
+    appSource.includes('data-project-action="open"') &&
+      appSource.includes('>Abrir</button>') &&
+      appSource.includes('>Detalhes</button>') &&
+      appSource.includes("action === 'toggle'"),
+    true);
+  check('Issue 39: entrada remota usa o painel com ou sem cronograma',
+    appSource.includes('function abrirProjetoRemoto(obra)') &&
+      appSource.includes('appScreen.hidden = false') &&
+      appSource.includes('renderNoSchedulePanel') &&
+      appSource.includes('importScreen.hidden = true'),
+    true);
+  check('Issue 39: painel oferece dados editáveis e importação',
+    htmlSource.includes('id="remote-edit-project"') &&
+      htmlSource.includes('id="remote-import-cronograma"') &&
+      appSource.includes('function renderRemoteProjectData') &&
+      appSource.includes('Importar cronograma'),
+    true);
+  check('Issue 39: cache novo e regra de bump',
+    fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8').includes('abrir-projeto-20261225') &&
+      fs.readFileSync(path.join(__dirname, '..', 'AGENTS.md'), 'utf8').includes('Toda entrega que altera arquivos do app'),
+    true);
 
   console.log('\nTODOS OS TESTES PASSARAM (' + checks + ' verificacoes)');
 }

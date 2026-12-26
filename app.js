@@ -3949,7 +3949,8 @@ function initApp() {
     loadError: '',
     notice: null,
     lastSaved: null,
-    openedProjectName: ''
+    openedProjectName: '',
+    openedObra: null
   };
   var supabase = typeof window !== 'undefined' && window.CZZSupabase;
   var syncTimers = {};
@@ -4063,8 +4064,10 @@ function initApp() {
         '<div class="project-meta"><span>Relatório: ' + formatProjectDate(obra.data_relatorio) +
         '</span><span>Atualizado: ' + formatProjectDate(obra.atualizado_em) +
         '</span></div></div><div class="project-card-actions">' +
+        '<button type="button" class="btn-primary" data-project-action="open" data-project-id="' +
+        esc(obra.id) + '">Abrir</button>' +
         '<button type="button" class="btn-secondary" data-project-action="toggle" data-project-id="' +
-        esc(obra.id) + '">' + (expanded ? 'Fechar' : 'Abrir') + '</button>' +
+        esc(obra.id) + '">' + (expanded ? 'Fechar' : 'Detalhes') + '</button>' +
         '</div></div>' + (expanded ? renderProjectFicha(obra) : '') + '</article>';
     }).join('');
     if (remoteProjectUi.loading) {
@@ -4395,8 +4398,62 @@ function initApp() {
     }
   }
 
+  function renderNoSchedulePanel() {
+    if (state.model) {
+      recompute();
+      return;
+    }
+    var view = el('view-onepage');
+    if (view) {
+      view.innerHTML =
+        '<div class="remote-empty-panel" role="status">' +
+        '<h2>One Page</h2>' +
+        '<p>Este projeto ainda não possui cronograma carregado nesta sessão.</p>' +
+        '<p class="muted">Curva S e previsto × realizado ficam indisponíveis até a importação.</p>' +
+        '<button type="button" class="btn-primary" data-action="remote-import-empty">Importar cronograma</button>' +
+        '</div>';
+    }
+  }
+
+  function renderRemoteProjectData() {
+    var section = el('remote-project-data');
+    if (!section || !remoteProjectUi.openedObra) return;
+    var obra = remoteProjectUi.openedObra;
+    var pj = state.entries ? normalizeProjeto(state.entries.projeto) : obraParaProjetoLocal(obra);
+    var responsavel = state.entries && state.entries.meta
+      ? String(state.entries.meta.responsavel || '') : '';
+    if (!pode('editar-obra')) section.innerHTML =
+      '<h2>Dados do projeto</h2><p class="muted">Seu perfil permite visualizar esta obra, mas não editar os dados.</p>';
+    else section.innerHTML =
+      '<h2>Dados do projeto</h2><div class="project-form-grid">' +
+      '<label>PROJETO<input type="text" data-remote-project-field="projeto" value="' + esc(pj.projeto) + '"></label>' +
+      '<label>CONTRATO Nº<input type="text" data-remote-project-field="contrato_numero" value="' + esc(pj.contratoNumero) + '"></label>' +
+      '<label>OBRA<input type="text" data-remote-project-field="obra" value="' + esc(pj.obra) + '"></label>' +
+      '<label>CLIENTE<input type="text" data-remote-project-field="cliente" value="' + esc(obra.cliente || '') + '"></label>' +
+      '<label>INÍCIO DA OBRA<input type="date" data-remote-project-field="inicio_obra" value="' + esc(pj.inicioObra) + '"></label>' +
+      '<label>TÉRMINO DA OBRA<input type="date" data-remote-project-field="termino_obra" value="' + esc(pj.terminoObra) + '"></label>' +
+      '<label>DATA DO RELATÓRIO<input type="date" data-remote-project-field="data_relatorio" value="' + esc(pj.dataRelatorio) + '"></label>' +
+      '<label>RESPONSÁVEL<input type="text" data-remote-project-field="responsavel" value="' + esc(responsavel) + '"></label>' +
+      '<label>STATUS<select data-remote-project-field="status">' +
+      ['ativa', 'pausada', 'concluida'].map(function (valor) {
+        return '<option value="' + valor + '"' +
+          (String(obra.status || 'ativa') === valor ? ' selected' : '') + '>' +
+          valor.charAt(0).toUpperCase() + valor.slice(1) + '</option>';
+      }).join('') + '</select></label></div>' +
+      '<div class="project-expand-actions"><button type="button" class="btn-primary" data-action="remote-save-project">Salvar dados</button></div>';
+  }
+
+  function startRemoteImport() {
+    if (!pode('importar-cronograma')) return;
+    appScreen.hidden = true;
+    importScreen.hidden = false;
+    showError('');
+    showStep(2);
+  }
+
   function abrirProjetoRemoto(obra) {
     var projeto = obraParaProjetoLocal(obra);
+    projeto.cliente = obra.cliente || '';
     state.projectKey = 'remoto:' + obra.id;
     state.projetoForm = projeto;
     state.editingProjeto = false;
@@ -4407,16 +4464,19 @@ function initApp() {
         JSON.stringify({ obra_id: obra.id }));
     }
     remoteProjectUi.openedProjectName = obra.obra || obra.projeto || 'Projeto sem nome';
+    remoteProjectUi.openedObra = obra;
     el('remote-context-import').textContent = remoteProjectUi.openedProjectName;
     el('remote-context-app').textContent = remoteProjectUi.openedProjectName;
     projectsScreen.hidden = true;
-    importScreen.hidden = false;
-    appScreen.hidden = true;
+    importScreen.hidden = true;
+    appScreen.hidden = false;
+    state.tab = 'onepage';
     var remoteBack = el('remote-back-row');
     var remoteBackApp = el('remote-project-toolbar-context');
-    if (remoteBack) remoteBack.hidden = false;
-    if (remoteBackApp) remoteBackApp.hidden = true;
-    showStep(1);
+    if (remoteBack) remoteBack.hidden = true;
+    if (remoteBackApp) remoteBackApp.hidden = false;
+    renderRemoteProjectData();
+    renderNoSchedulePanel();
     syncUi.mode = 'syncing';
     syncUi.error = '';
     renderSyncStatus();
@@ -4603,6 +4663,16 @@ function initApp() {
   if (syncRetry) {
     syncRetry.addEventListener('click', function () { flushSyncQueue(); });
   }
+  var remoteEdit = el('remote-edit-project');
+  if (remoteEdit) {
+    remoteEdit.addEventListener('click', function () {
+      var section = el('remote-project-data');
+      if (!section) return;
+      section.hidden = !section.hidden;
+    });
+  }
+  var remoteImport = el('remote-import-cronograma');
+  if (remoteImport) remoteImport.addEventListener('click', startRemoteImport);
   if (typeof window !== 'undefined') {
     window.addEventListener('online', function () { flushSyncQueue(); });
     window.addEventListener('offline', function () {
@@ -4910,7 +4980,42 @@ function initApp() {
     if (!action) return;
     var idx = +t.getAttribute('data-idx');
     var wk = currentWeek();
-    if (action === 'add-live-acao') {
+    if (action === 'remote-import-empty') {
+      startRemoteImport();
+      return;
+    } else if (action === 'remote-save-project') {
+      if (!pode('editar-obra') || !remoteProjectUi.openedObra) return;
+      var section = el('remote-project-data');
+      var getField = function (name) {
+        var input = section && section.querySelector('[data-remote-project-field="' + name + '"]');
+        return input ? String(input.value || '').trim() : '';
+      };
+      var projetoEditado = normalizeProjeto({
+        projeto: getField('projeto'),
+        contratoNumero: getField('contrato_numero'),
+        obra: getField('obra'),
+        inicioObra: getField('inicio_obra'),
+        terminoObra: getField('termino_obra'),
+        dataRelatorio: getField('data_relatorio')
+      });
+      state.entries.projeto = projetoEditado;
+      state.entries.meta.responsavel = getField('responsavel');
+      var payload = projetoLocalParaObra(projetoEditado, getField('status') || 'ativa');
+      payload.cliente = getField('cliente');
+      var obraId = remoteProjectUi.openedObra.id;
+      supabase.atualizarObra(obraId, payload).then(function (obraAtualizada) {
+        remoteProjectUi.openedObra = obraAtualizada || Object.assign({}, remoteProjectUi.openedObra, payload);
+        remoteProjectUi.openedProjectName = remoteProjectUi.openedObra.obra || remoteProjectUi.openedObra.projeto || 'Projeto sem nome';
+        el('remote-context-app').textContent = remoteProjectUi.openedProjectName;
+        saveEntries(state.projectKey, state.entries);
+        syncRegistroAlterado('obra_registros');
+        renderRemoteProjectData();
+        render();
+      }).catch(function (err) {
+        alert(err && err.message ? err.message : 'Não foi possível salvar os dados do projeto.');
+      });
+      return;
+    } else if (action === 'add-live-acao') {
       var liveForm = appScreen.querySelector('.live-action-form');
       var liveText = liveForm.querySelector('[data-live-acao="texto"]');
       var liveOwner = liveForm.querySelector('[data-live-acao="responsavel"]');

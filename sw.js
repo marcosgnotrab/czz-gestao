@@ -8,7 +8,7 @@
  *
  * Para forçar atualização geral, suba CACHE_VERSION.
  */
-var CACHE_VERSION = 'czz-gestao-v2-20261220-auth-20261225-issue30-title';
+var CACHE_VERSION = 'czz-gestao-v2-20261220-auth-20261225-abrir-projeto-20261225';
 var APP_FILES = [
   './',
   './index.html',
