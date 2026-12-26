@@ -24,6 +24,10 @@ Estas regras valem para qualquer agente de IA (Antigravity/agy, Copilot ou outro
 - Rode as 5 suítes antes de declarar a tarefa pronta e informe o total de verificações aprovadas. Se alguma falhar, a tarefa NÃO está pronta: corrija ou reporte a falha com a saída do teste.
 - Não altere testes para fazer a suíte passar, salvo se o brief mandar exatamente isso.
 
+## Cache do app
+
+- Toda entrega que altera arquivos do app deve subir o `CACHE_VERSION` em `sw.js`, usando um sufixo novo com data e tema da entrega.
+
 ## Regras do produto (não violar)
 
 - App web estático em JavaScript puro, sem build e sem dependências novas. Não introduza frameworks, bundlers ou pacotes.

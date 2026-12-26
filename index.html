@@ -77,7 +77,7 @@
   <!-- Tela inicial em 2 etapas -->
   <section id="import-screen">
     <div id="remote-back-row" class="remote-project-context" hidden>
-      <button type="button" id="btn-back-projects-import" class="btn-secondary">← Projetos</button>
+      <button type="button" id="btn-back-projects-import" class="btn-secondary">← Voltar aos Projetos</button>
       <strong id="remote-context-import"></strong>
       <span id="remote-sync-import" class="remote-sync" role="status" aria-live="polite"></span>
     </div>
@@ -108,11 +108,14 @@
   <section id="app-screen" hidden>
     <div class="toolbar">
       <div id="remote-project-toolbar-context" class="remote-project-context" hidden>
-        <button type="button" id="btn-back-projects" class="btn-secondary">← Projetos</button>
+        <button type="button" id="btn-back-projects" class="btn-secondary">← Voltar aos Projetos</button>
         <strong id="remote-context-app"></strong>
         <span id="remote-sync-app" class="remote-sync" role="status" aria-live="polite"></span>
         <button type="button" id="remote-sync-retry" class="btn-secondary" hidden>Tentar de novo</button>
+        <button type="button" id="remote-edit-project" class="btn-secondary">Dados do projeto</button>
+        <button type="button" id="remote-import-cronograma" class="btn-secondary">Importar cronograma</button>
       </div>
+      <section id="remote-project-data" class="remote-project-data" hidden></section>
       <p id="remote-sync-error" class="error" role="alert" hidden></p>
       <div id="remote-sync-warning" class="sync-overlap" role="alert" hidden></div>
       <label>Data de status
