@@ -1681,12 +1681,105 @@ function loadEntries(key) {
     return raw ? normalizeEntries(JSON.parse(raw)) : emptyEntries();
   } catch (err) { return emptyEntries(); }
 }
+var SAVE_ERROR_MSG = '⚠ Não foi possível salvar neste navegador (espaço cheio, provavelmente pelas fotos). Exporte os lançamentos agora para não perder o trabalho.';
+var FOTO_MAX_PX = 1024;
+var FOTO_JPEG_QUALITY = 0.72;
+var ENTRIES_WARN_BYTES = Math.round(3.5 * 1024 * 1024); // ~3,5 MB estimados
+var saveErrorState = { failed: false, message: '' };
+
+function entriesSizeBytes(entries) {
+  try {
+    var json = JSON.stringify(entries || {});
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(json).length;
+    return json.length;
+  } catch (err) { return 0; }
+}
+function formatSizeKB(bytes) {
+  return (bytes / 1024).toFixed(1).replace('.', ',') + ' KB';
+}
+function checkEntriesSizeWarning(entries) {
+  var bytes = entriesSizeBytes(entries);
+  var warn = bytes >= ENTRIES_WARN_BYTES;
+  return {
+    warn: warn,
+    bytes: bytes,
+    kb: Math.round((bytes / 1024) * 10) / 10,
+    message: warn
+      ? '⚠ Os lançamentos atingiram ' + formatSizeKB(bytes) + ' (~' +
+        (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') +
+        ' MB) neste navegador, próximo do limite de espaço (provavelmente pelas fotos). Exporte os lançamentos para não perder o trabalho.'
+      : ''
+  };
+}
+function renderSaveErrorBanner(show) {
+  saveErrorState.failed = !!show;
+  saveErrorState.message = show ? SAVE_ERROR_MSG : '';
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+  var banner = document.getElementById('save-error-banner');
+  if (!banner) return;
+  var textEl = document.getElementById('save-error-text');
+  if (textEl) textEl.textContent = show ? SAVE_ERROR_MSG : '';
+  banner.hidden = !show;
+  if (show) {
+    var warnBanner = document.getElementById('foto-size-warning');
+    if (warnBanner) warnBanner.hidden = true;
+  }
+}
+function getSaveErrorState() {
+  return { failed: saveErrorState.failed, message: saveErrorState.message };
+}
+function renderFotoSizeWarning(entries) {
+  var check = checkEntriesSizeWarning(entries);
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return check;
+  var warnBanner = document.getElementById('foto-size-warning');
+  if (!warnBanner) return check;
+  if (!check.warn || saveErrorState.failed) {
+    warnBanner.hidden = true;
+    return check;
+  }
+  var textEl = document.getElementById('foto-size-warning-text');
+  if (textEl) textEl.textContent = check.message;
+  warnBanner.hidden = false;
+  return check;
+}
+function fotoTargetSize(width, height, maxPx) {
+  var max = maxPx || FOTO_MAX_PX;
+  var scale = Math.min(1, max / Math.max(width, height));
+  return {
+    width: Math.round(width * scale),
+    height: Math.round(height * scale)
+  };
+}
+/* Redução de foto no navegador (máx. 1024 px, JPEG 0,72) — o MESMO
+ * mecanismo das fotos da semana (One Page) e das fotos do dia
+ * (Diário, até 4/dia). */
+function processFoto(file, onReady) {
+  var img = new Image();
+  var url = URL.createObjectURL(file);
+  img.onload = function () {
+    URL.revokeObjectURL(url);
+    var size = fotoTargetSize(img.width, img.height, FOTO_MAX_PX);
+    var canvas = document.createElement('canvas');
+    canvas.width = size.width;
+    canvas.height = size.height;
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    onReady(canvas.toDataURL('image/jpeg', FOTO_JPEG_QUALITY));
+  };
+  img.onerror = function () { URL.revokeObjectURL(url); };
+  img.src = url;
+}
 function saveEntries(key, entries) {
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(ENTRIES_PREFIX + key, JSON.stringify(entries));
     }
-  } catch (err) { /* cota cheia (fotos grandes): mantém em memória */ }
+    renderSaveErrorBanner(false);
+    return { ok: true, error: null };
+  } catch (err) {
+    /* cota cheia (fotos grandes): mantém em memória e exibe banner fixo */
+    renderSaveErrorBanner(true);
+    return { ok: false, error: SAVE_ERROR_MSG };
+  }
 }
 function getWeek(entries, wk) {
   if (!entries.weeks[wk]) entries.weeks[wk] = emptyWeek();
@@ -2878,6 +2971,8 @@ function renderOnePage(model, metrics, entries) {
     climaInputs += '<label>' + dayNames[cj] + ' ' + fmtDate(cday2).slice(0, 5) +
       renderClimaDiaInput(e, week, iso2) + '</label>';
   }
+  var sizeCheck = checkEntriesSizeWarning(e);
+  var sizeClass = 'entries-size-meter' + (sizeCheck.warn ? ' entries-size-warn' : '');
   h += '<details class="op-editor"><summary>Dados da semana e do projeto (lançamentos)</summary>' +
     '<div class="form-grid">' +
     '<label>Contrato nº (Etapa 1 — travado)<input type="text" readonly class="input-locked" value="' +
@@ -2904,8 +2999,11 @@ function renderOnePage(model, metrics, entries) {
     esc(week.ssma) + '</textarea></label>' +
     '<fieldset class="clima-edit"><legend>Pluviometria da semana (mm por dia)</legend>' +
     '<div class="form-grid clima-grid">' + climaInputs + '</div></fieldset>' +
-    '<p class="muted">Tudo fica salvo neste navegador. Use Exportar/Importar (barra superior) ' +
-    'para levar os lançamentos a outro computador.</p></details>';
+    '<p class="muted op-editor-foot"><span>Tudo fica salvo neste navegador. Use Exportar/Importar (barra superior) ' +
+    'para levar os lançamentos a outro computador.</span>' +
+    '<span class="' + sizeClass + '" data-entries-size="' + sizeCheck.kb + '">' +
+    'Tamanho dos lançamentos: <strong>' + formatSizeKB(sizeCheck.bytes) + '</strong>' +
+    (sizeCheck.warn ? ' · próximo do limite do navegador' : '') + '</span></p></details>';
 
   // Bloco 16 — Rodapé
   h += '<p class="op-foot">Elaborado por: ' + esc(e.meta.responsavel || '—') +
@@ -4709,6 +4807,10 @@ function initApp() {
       el('view-' + t).hidden = state.tab !== t;
     });
     var m = state.model, mt = state.metrics, e = state.entries;
+    if (e && !checkEntriesSizeWarning(e).warn) {
+      var wbAuto = el('foto-size-warning');
+      if (wbAuto) wbAuto.hidden = true;
+    }
     if (state.tab === 'onepage') {
       el('view-onepage').innerHTML = renderOnePage(m, mt, e);
       var ed2 = (vop && typeof vop.querySelector === 'function')
@@ -5045,32 +5147,16 @@ function initApp() {
     }
     saveAndRender();
   });
-  /* Redução de foto no navegador (máx. 1200 px, JPEG) — o MESMO
-   * mecanismo das fotos da semana (One Page) e das fotos do dia
-   * (Diário, até 4/dia). */
-  function processFoto(file, onReady) {
-    var img = new Image();
-    var url = URL.createObjectURL(file);
-    img.onload = function () {
-      URL.revokeObjectURL(url);
-      var max = 1200;
-      var scale = Math.min(1, max / Math.max(img.width, img.height));
-      var canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      onReady(canvas.toDataURL('image/jpeg', 0.8));
-    };
-    img.onerror = function () { URL.revokeObjectURL(url); };
-    img.src = url;
-  }
   el('foto-input').addEventListener('change', function () {
     var file = el('foto-input').files[0];
     el('foto-input').value = '';
     if (!file || !state.entries) return;
     processFoto(file, function (dataUrl) {
-      if (state.entries.fotos.length < 2) state.entries.fotos.push(dataUrl);
-      saveAndRender();
+      if (state.entries.fotos.length < 2) {
+        state.entries.fotos.push(dataUrl);
+        saveAndRender();
+        renderFotoSizeWarning(state.entries);
+      }
     });
   });
   el('foto-diario-input').addEventListener('change', function () {
@@ -5079,10 +5165,34 @@ function initApp() {
     if (!file || !state.entries || !state.fotoDia) return;
     var diaFoto = getDia(state.entries, state.fotoDia);
     processFoto(file, function (dataUrl) {
-      if (diaFoto.fotos.length < 4) diaFoto.fotos.push(dataUrl);
-      saveAndRender();
+      if (diaFoto.fotos.length < 4) {
+        diaFoto.fotos.push(dataUrl);
+        saveAndRender();
+        renderFotoSizeWarning(state.entries);
+      }
     });
   });
+  var bannerExportBtn = el('btn-export-banner');
+  if (bannerExportBtn) {
+    bannerExportBtn.addEventListener('click', function () {
+      var exportBtn = el('btn-export');
+      if (exportBtn) exportBtn.click();
+    });
+  }
+  var warnExportBtn = el('btn-export-warn');
+  if (warnExportBtn) {
+    warnExportBtn.addEventListener('click', function () {
+      var exportBtn = el('btn-export');
+      if (exportBtn) exportBtn.click();
+    });
+  }
+  var warnDismissBtn = el('btn-dismiss-warn');
+  if (warnDismissBtn) {
+    warnDismissBtn.addEventListener('click', function () {
+      var wb = el('foto-size-warning');
+      if (wb) wb.hidden = true;
+    });
+  }
   el('btn-export').addEventListener('click', function () {
     if (!state.entries) return;
     var payload = {
@@ -5412,6 +5522,20 @@ if (typeof module !== 'undefined' && module.exports) {
     diarioRealFuncao: diarioRealFuncao,
     efetivoTotalsSemana: efetivoTotalsSemana,
     renderDiarioTab: renderDiarioTab,
+    /* Persistência local e tamanho dos lançamentos (F3a+b) */
+    SAVE_ERROR_MSG: SAVE_ERROR_MSG,
+    FOTO_MAX_PX: FOTO_MAX_PX,
+    FOTO_JPEG_QUALITY: FOTO_JPEG_QUALITY,
+    ENTRIES_WARN_BYTES: ENTRIES_WARN_BYTES,
+    saveEntries: saveEntries,
+    getSaveErrorState: getSaveErrorState,
+    renderSaveErrorBanner: renderSaveErrorBanner,
+    entriesSizeBytes: entriesSizeBytes,
+    formatSizeKB: formatSizeKB,
+    checkEntriesSizeWarning: checkEntriesSizeWarning,
+    renderFotoSizeWarning: renderFotoSizeWarning,
+    fotoTargetSize: fotoTargetSize,
+    processFoto: processFoto,
     fmtDate: fmtDate, fmtPct: fmtPct, fmtPP: fmtPP
   };
 }

@@ -56,6 +56,18 @@
   </div>
 </header>
 
+<div id="save-error-banner" class="save-error-banner no-print" role="alert" aria-live="assertive" hidden>
+  <span id="save-error-text">⚠ Não foi possível salvar neste navegador (espaço cheio, provavelmente pelas fotos). Exporte os lançamentos agora para não perder o trabalho.</span>
+  <button type="button" id="btn-export-banner" class="btn-banner-export">Exportar</button>
+</div>
+<div id="foto-size-warning" class="foto-size-warning no-print" role="status" aria-live="polite" hidden>
+  <span id="foto-size-warning-text"></span>
+  <div class="banner-actions">
+    <button type="button" id="btn-export-warn" class="btn-secondary">Exportar</button>
+    <button type="button" id="btn-dismiss-warn" class="btn-mini">Dispensar</button>
+  </div>
+</div>
+
 <main>
   <!-- Tela 02 — Projetos, ativa somente com sessão remota -->
   <section id="projects-screen" hidden>
