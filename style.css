@@ -73,6 +73,32 @@ h3 { color: var(--verde-escuro); margin: 26px 0 10px; font-size: 16px;
         border-radius: 6px; padding: 8px 12px; font-size: 14px; }
 .error { color: var(--vermelho); background: var(--alerta-fundo); border: 1px solid var(--alerta-borda);
          border-radius: 6px; padding: 10px 14px; }
+.save-error-banner {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; padding: 10px 22px;
+  background: var(--alerta-fundo); border-bottom: 2px solid var(--vermelho);
+  color: var(--vermelho); font-size: 14px; font-weight: 600;
+}
+.save-error-banner[hidden] { display: none; }
+.btn-banner-export {
+  background: var(--vermelho); color: #fff; border: 0; border-radius: 6px;
+  padding: 7px 14px; font: inherit; font-size: 13.5px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.btn-banner-export:hover { background: #8a2f20; }
+.foto-size-warning {
+  position: sticky; top: 0; z-index: 39;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; padding: 9px 22px;
+  background: #fbf6ea; border-bottom: 2px solid var(--dourado);
+  color: var(--dourado-escuro); font-size: 13.5px;
+}
+.foto-size-warning[hidden] { display: none; }
+.banner-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+@media (max-width: 600px) {
+  .save-error-banner, .foto-size-warning { padding: 10px 14px; }
+}
 
 /* Importação */
 .drop-zone {
@@ -547,6 +573,12 @@ tr.row-manual { background: #f4f6f2; }
 .op-fotos img { max-width: 300px; width: 100%; border-radius: 8px; border: 1px solid var(--bege); display: block; }
 .op-editor { margin-top: 22px; border: 1px dashed var(--bege); border-radius: 10px; padding: 10px 14px; }
 .op-editor summary { cursor: pointer; font-weight: 700; color: var(--verde-escuro); }
+.op-editor-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px 16px; flex-wrap: wrap; margin-bottom: 2px;
+}
+.entries-size-meter { font-size: 12.5px; color: var(--cinza); white-space: nowrap; }
+.entries-size-meter.entries-size-warn { color: var(--dourado-escuro); font-weight: 600; }
 .live-action-list { list-style: none; padding: 0; margin: 8px 0; }
 .live-action-row { display: flex; justify-content: space-between; align-items: center;
   gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--borda); }
