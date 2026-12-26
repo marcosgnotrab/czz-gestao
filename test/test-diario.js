@@ -288,6 +288,141 @@ console.log('=== (8) PWA + folha do RDO ===');
   check('RDO: grade diária usa as listas da semana', dt.includes('data-dia-ef-cat="MOD"'), true);
 }
 
+console.log('=== (9) Spec 1 (F3a+b) — falha ao salvar, medidor e limite de foto ===');
+{
+  const esperadoMsg = '⚠ Não foi possível salvar neste navegador (espaço cheio, provavelmente pelas fotos). Exporte os lançamentos agora para não perder o trabalho.';
+  const origLS = global.localStorage;
+  const origDoc = global.document;
+  const origImage = global.Image;
+  const origURL = global.URL;
+
+  const bannerEl = { hidden: true };
+  const textEl = { textContent: '' };
+  const warnEl = { hidden: true };
+  const warnTextEl = { textContent: '' };
+  const fakeElements = {
+    'save-error-banner': bannerEl,
+    'save-error-text': textEl,
+    'foto-size-warning': warnEl,
+    'foto-size-warning-text': warnTextEl
+  };
+
+  try {
+    check('F3a: texto exato do aviso de falha', app.SAVE_ERROR_MSG, esperadoMsg);
+    const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    check('F3a: banner fixo presente no index.html', idxHtml.includes('id="save-error-banner"'), true);
+    check('F3a: botão Exportar presente no banner', idxHtml.includes('id="btn-export-banner"'), true);
+    check('F3a: texto do aviso presente no index.html', idxHtml.includes(esperadoMsg), true);
+
+    // (i) Gravação forçada a falhar (stub de QuotaExceededError)
+    global.document = { getElementById: id => fakeElements[id] || null };
+    global.localStorage = {
+      setItem: () => { throw new Error('QuotaExceededError'); },
+      getItem: () => null
+    };
+    warnEl.hidden = false;
+    const resFail = app.saveEntries('teste-f3a', app.emptyEntries());
+    check('F3a (i): saveEntries sinaliza falha (ok=false)', resFail.ok, false);
+    check('F3a (i): saveEntries retorna mensagem esperada', resFail.error, esperadoMsg);
+    check('F3a (i): estado interno marca falha', app.getSaveErrorState().failed, true);
+    check('F3a (i): banner de erro fica visível', bannerEl.hidden, false);
+    check('F3a (i): texto do banner exibido corretamente', textEl.textContent, esperadoMsg);
+    check('F3a (i): banner de erro suprime aviso preventivo', warnEl.hidden, true);
+
+    // (ii) Gravação normal seguinte: nenhum aviso aparece e o banner some
+    let savedValue = null;
+    global.localStorage = {
+      setItem: (k, v) => { savedValue = { k, v }; },
+      getItem: () => (savedValue ? savedValue.v : null)
+    };
+    const resOk = app.saveEntries('teste-f3a', app.emptyEntries());
+    check('F3a (ii): saveEntries sinaliza sucesso (ok=true)', resOk.ok, true);
+    check('F3a (ii): saveEntries sem erro', resOk.error, null);
+    check('F3a (ii): estado interno limpo após sucesso', app.getSaveErrorState().failed, false);
+    check('F3a (ii): banner some na primeira gravação bem-sucedida', bannerEl.hidden, true);
+    check('F3a (ii): dados efetivamente gravados no localStorage stub', savedValue !== null, true);
+
+    // (ii-b) Medidor de tamanho dos entries no rodapé do editor de lançamentos
+    const opPequeno = app.renderOnePage(model, m, app.emptyEntries());
+    check('F3a: medidor de tamanho presente no rodapé do editor',
+      opPequeno.includes('class="entries-size-meter"') && opPequeno.includes('KB</strong>'), true);
+    check('F3a: abaixo de 3,5 MB sem aviso preventivo',
+      app.checkEntriesSizeWarning(app.emptyEntries()).warn, false);
+    app.renderFotoSizeWarning(app.emptyEntries());
+    check('F3a: banner preventivo oculto abaixo de 3,5 MB', warnEl.hidden, true);
+
+    // Aviso preventivo ao atingir ~3,5 MB estimados
+    const grande = app.emptyEntries();
+    grande.fotos.push('x'.repeat(app.ENTRIES_WARN_BYTES));
+    const checkGrande = app.checkEntriesSizeWarning(grande);
+    check('F3b: detecta entries >= 3,5 MB', checkGrande.warn, true);
+    app.renderFotoSizeWarning(grande);
+    check('F3b: banner preventivo exibido ao atingir ~3,5 MB', warnEl.hidden, false);
+    check('F3b: texto preventivo menciona limite', warnTextEl.textContent.includes('limite'), true);
+    const opGrande = app.renderOnePage(model, m, grande);
+    check('F3b: medidor destaca proximidade do limite', opGrande.includes('entries-size-warn'), true);
+
+    // (iii) Foto processada respeita o teto de 1024 px e qualidade JPEG 0,72
+    check('F3b: teto FOTO_MAX_PX = 1024', app.FOTO_MAX_PX, 1024);
+    check('F3b: qualidade FOTO_JPEG_QUALITY = 0,72', app.FOTO_JPEG_QUALITY, 0.72);
+    const pPortrait = app.fotoTargetSize(1500, 3000, app.FOTO_MAX_PX);
+    check('F3b (iii): retrato 1500x3000 → 512x1024', pPortrait.width + 'x' + pPortrait.height, '512x1024');
+    const pSmall = app.fotoTargetSize(640, 480, app.FOTO_MAX_PX);
+    check('F3b (iii): pequena 640x480 não é ampliada', pSmall.width + 'x' + pSmall.height, '640x480');
+
+    let capturedCanvas = null;
+    let capturedMime = null;
+    let capturedQuality = null;
+    let capturedUrl = null;
+    let revokedUrl = null;
+    global.URL = {
+      createObjectURL: () => 'blob:teste-foto',
+      revokeObjectURL: u => { revokedUrl = u; }
+    };
+    global.document = {
+      createElement: tag => {
+        if (tag === 'canvas') {
+          capturedCanvas = {
+            width: 0,
+            height: 0,
+            getContext: () => ({ drawImage: () => {} }),
+            toDataURL: (mime, q) => {
+              capturedMime = mime;
+              capturedQuality = q;
+              return 'data:image/jpeg;base64,ok';
+            }
+          };
+          return capturedCanvas;
+        }
+        return null;
+      }
+    };
+    global.Image = function FakeImage() {
+      this.width = 3000;
+      this.height = 1500;
+      Object.defineProperty(this, 'src', {
+        set: () => { if (typeof this.onload === 'function') this.onload(); }
+      });
+    };
+    app.processFoto({ name: 'obra.jpg' }, dataUrl => { capturedUrl = dataUrl; });
+    check('F3b (iii): processFoto limita paisagem 3000x1500 para 1024x512',
+      capturedCanvas ? capturedCanvas.width + 'x' + capturedCanvas.height : null, '1024x512');
+    check('F3b (iii): processFoto gera JPEG', capturedMime, 'image/jpeg');
+    check('F3b (iii): processFoto usa qualidade 0,72', capturedQuality, 0.72);
+    check('F3b (iii): processFoto entrega dataUrl', capturedUrl, 'data:image/jpeg;base64,ok');
+    check('F3b (iii): processFoto revoga ObjectURL', revokedUrl, 'blob:teste-foto');
+
+    // Service Worker atualizado
+    const swText = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+    check('SW: CACHE_VERSION atualizado com sufixo 20261226-f3a', swText.includes('-20261226-f3a'), true);
+  } finally {
+    global.localStorage = origLS;
+    global.document = origDoc;
+    global.Image = origImage;
+    global.URL = origURL;
+  }
+}
+
 console.log(failures === 0 ? '\nTODOS OS TESTES PASSARAM' :
   '\n' + failures + ' TESTE(S) FALHARAM');
 process.exit(failures === 0 ? 0 : 1);
