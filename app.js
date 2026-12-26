@@ -4066,8 +4066,9 @@ function initApp() {
         '</span></div></div><div class="project-card-actions">' +
         '<button type="button" class="btn-primary" data-project-action="open" data-project-id="' +
         esc(obra.id) + '">Abrir</button>' +
-        '<button type="button" class="btn-secondary" data-project-action="toggle" data-project-id="' +
-        esc(obra.id) + '">' + (expanded ? 'Fechar' : 'Detalhes') + '</button>' +
+        (expanded
+          ? '<button type="button" class="btn-secondary" data-project-action="toggle" data-project-id="' + esc(obra.id) + '">Fechar</button>'
+          : '<button type="button" class="btn-secondary" data-project-action="toggle" data-project-id="' + esc(obra.id) + '">Detalhes</button>') +
         '</div></div>' + (expanded ? renderProjectFicha(obra) : '') + '</article>';
     }).join('');
     if (remoteProjectUi.loading) {
